@@ -16,48 +16,86 @@ import {
   Calculator,
   TrendingUp,
   TrendingDown,
+  Loader2,
 } from 'lucide-react';
+import {
+  Customer,
+  SettlementTerm,
+  ExchangeCalculationResult,
+} from '@/types/trading';
+import {
+  customerApi,
+  settlementTermApi,
+  exchangeApi,
+  currencyPairApi,
+} from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 interface ExchangeCalculatorProps {
-  onCalculate?: (result: ExchangeResult) => void;
-}
-
-interface ExchangeResult {
-  baseAmount: number;
-  quoteAmount: number;
-  rate: number;
-  margins: {
-    pairMargin: number;
-    levelMargin: number;
-    settlementMargin: number;
-    totalMargin: number;
-  };
-  breakdown: string[];
+  onCalculate?: (result: ExchangeCalculationResult) => void;
 }
 
 export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
-  const [baseCurrency, setBaseCurrency] = useState('USD');
-  const [quoteCurrency, setQuoteCurrency] = useState('EUR');
+  const [baseCurrency, setBaseCurrency] = useState('EUR');
+  const [quoteCurrency, setQuoteCurrency] = useState('USD');
   const [amount, setAmount] = useState('');
   const [customer, setCustomer] = useState('');
-  const [side, setSide] = useState('buy');
-  const [settlementTerm, setSettlementTerm] = useState('D0');
-  const [result, setResult] = useState<ExchangeResult | null>(null);
+  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [settlementTerm, setSettlementTerm] = useState('');
+  const [result, setResult] = useState<ExchangeCalculationResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
 
-  const currencies = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD'];
-  const customers = [
-    { id: '1', name: 'ACME Corp', level: 'Gold' },
-    { id: '2', name: 'Tech Solutions Ltd', level: 'Platinum' },
-    { id: '3', name: 'Global Imports Inc', level: 'Silver' },
-  ];
-  const settlementTerms = [
-    { id: 'D0', name: 'Same Day', margin: 0 },
-    { id: 'D1', name: '1 Day', margin: 0.1 },
-    { id: 'D2', name: '2 Days', margin: 0.15 },
-    { id: 'W1', name: '1 Week', margin: 0.25 },
-    { id: 'M1', name: '1 Month', margin: 0.5 },
-  ];
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [settlementTerms, setSettlementTerms] = useState<SettlementTerm[]>([]);
+  const [availableCurrencies, setAvailableCurrencies] = useState<string[]>([]);
+  const { toast } = useToast();
+
+  const loadInitialData = async () => {
+    try {
+      setLoadingData(true);
+      const [customersData, termsData, pairsData] = await Promise.all([
+        customerApi.getAll(),
+        settlementTermApi.getAll(),
+        currencyPairApi.getAll(),
+      ]);
+
+      setCustomers(customersData);
+      setSettlementTerms(termsData);
+
+      // Get unique currencies from pairs
+      const currencies = new Set<string>();
+      pairsData.forEach((pair) => {
+        currencies.add(pair.baseCurrency);
+        currencies.add(pair.quoteCurrency);
+      });
+      setAvailableCurrencies(Array.from(currencies).sort());
+
+      // Set default values
+      if (customersData.length > 0) {
+        setCustomer(customersData[0].id);
+      }
+      if (termsData.length > 0) {
+        setSettlementTerm(termsData[0].id);
+      }
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Failed to load initial data',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  useEffect(() => {
+    loadInitialData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSwapCurrencies = () => {
     const temp = baseCurrency;
@@ -66,47 +104,48 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
   };
 
   const calculateExchange = async () => {
-    if (!amount || !customer) return;
+    if (!amount || !customer || !settlementTerm) return;
 
     setLoading(true);
+    try {
+      const params = {
+        customerId: customer,
+        baseCurrency,
+        quoteCurrency,
+        amount: parseFloat(amount),
+        side,
+        settlementTermId: settlementTerm,
+      };
 
-    // Simulate calculation with realistic margins
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+      const calcResult = await exchangeApi.calculate(params);
+      setResult(calcResult);
+      onCalculate?.(calcResult);
 
-    const baseRate = 1.085; // Simulated EUR/USD rate
-    const pairMargin = 0.002; // 0.2% pair margin
-    const levelMargin = 0.001; // Customer level margin
-    const settlementMargin =
-      settlementTerms.find((t) => t.id === settlementTerm)?.margin || 0;
-    const totalMargin = pairMargin + levelMargin + settlementMargin / 100;
-
-    const finalRate =
-      side === 'buy' ? baseRate + totalMargin : baseRate - totalMargin;
-    const calculatedAmount = parseFloat(amount) * finalRate;
-
-    const exchangeResult: ExchangeResult = {
-      baseAmount: parseFloat(amount),
-      quoteAmount: calculatedAmount,
-      rate: finalRate,
-      margins: {
-        pairMargin: pairMargin * 100,
-        levelMargin: levelMargin * 100,
-        settlementMargin: settlementMargin,
-        totalMargin: totalMargin * 100,
-      },
-      breakdown: [
-        `Base Rate: ${baseRate.toFixed(4)}`,
-        `Pair Margin: +${(pairMargin * 100).toFixed(3)}%`,
-        `Level Margin: +${(levelMargin * 100).toFixed(3)}%`,
-        `Settlement Margin: +${settlementMargin.toFixed(3)}%`,
-        `Final Rate: ${finalRate.toFixed(4)}`,
-      ],
-    };
-
-    setResult(exchangeResult);
-    onCalculate?.(exchangeResult);
-    setLoading(false);
+      toast({
+        title: 'Success',
+        description: 'Exchange calculated successfully',
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Failed to calculate exchange',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
+
+  if (loadingData) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -145,7 +184,10 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
             {/* Transaction Side */}
             <div className="space-y-2">
               <Label htmlFor="side">Transaction Side</Label>
-              <Select value={side} onValueChange={setSide}>
+              <Select
+                value={side}
+                onValueChange={(value) => setSide(value as 'buy' | 'sell')}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -176,7 +218,7 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {currencies.map((currency) => (
+                  {availableCurrencies.map((currency) => (
                     <SelectItem key={currency} value={currency}>
                       {currency}
                     </SelectItem>
@@ -201,7 +243,7 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {currencies.map((currency) => (
+                  {availableCurrencies.map((currency) => (
                     <SelectItem key={currency} value={currency}>
                       {currency}
                     </SelectItem>
@@ -237,7 +279,9 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                       <div className="flex items-center justify-between w-full">
                         <span>{term.name}</span>
                         <span className="text-muted-foreground ml-2">
-                          {term.margin > 0 ? `+${term.margin}%` : 'No fee'}
+                          {term.marginAdjustment > 0
+                            ? `+${term.marginAdjustment}%`
+                            : 'No fee'}
                         </span>
                       </div>
                     </SelectItem>
@@ -277,7 +321,7 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                 <div className="text-right">
                   <p className="text-sm text-muted-foreground">Exchange Rate</p>
                   <p className="text-lg font-semibold">
-                    {result.rate.toFixed(4)}
+                    {result.exchangeRate.toFixed(4)}
                   </p>
                 </div>
               </div>
@@ -288,19 +332,27 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
                       <span>Pair Margin:</span>
-                      <span>{result.margins.pairMargin.toFixed(3)}%</span>
+                      <span>
+                        {result.marginBreakdown.pairMargin.toFixed(3)}%
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Level Margin:</span>
-                      <span>{result.margins.levelMargin.toFixed(3)}%</span>
+                      <span>
+                        {result.marginBreakdown.levelMargin.toFixed(3)}%
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Settlement Margin:</span>
-                      <span>{result.margins.settlementMargin.toFixed(3)}%</span>
+                      <span>
+                        {result.marginBreakdown.settlementMargin.toFixed(3)}%
+                      </span>
                     </div>
                     <div className="flex justify-between font-semibold border-t border-border pt-1">
                       <span>Total Margin:</span>
-                      <span>{result.margins.totalMargin.toFixed(3)}%</span>
+                      <span>
+                        {result.marginBreakdown.totalMargin.toFixed(3)}%
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -308,8 +360,8 @@ export function ExchangeCalculator({ onCalculate }: ExchangeCalculatorProps) {
                 <div className="space-y-2">
                   <h4 className="font-semibold">Calculation Steps</h4>
                   <div className="space-y-1 text-sm">
-                    {result.breakdown.map((step, index) => (
-                      <div key={index} className="text-muted-foreground">
+                    {result.breakdown.map((step) => (
+                      <div key={step} className="text-muted-foreground">
                         {step}
                       </div>
                     ))}

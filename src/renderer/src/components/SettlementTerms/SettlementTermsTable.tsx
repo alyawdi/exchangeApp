@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -34,77 +34,42 @@ import {
   Percent,
   Clock,
   DollarSign,
+  Loader2,
 } from 'lucide-react';
 import { SettlementTerm } from '@/types/trading';
-
-const mockSettlementTerms: SettlementTerm[] = [
-  {
-    id: '1',
-    code: 'D0',
-    name: 'Same Day',
-    description: 'Settlement on the same trading day',
-    daysCount: 0,
-    marginAdjustment: 0,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-  {
-    id: '2',
-    code: 'D1',
-    name: 'Next Day',
-    description: 'Settlement on the next business day',
-    daysCount: 1,
-    marginAdjustment: 0.1,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-  {
-    id: '3',
-    code: 'D2',
-    name: 'Two Days',
-    description: 'Settlement in two business days',
-    daysCount: 2,
-    marginAdjustment: 0.15,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-  {
-    id: '4',
-    code: 'W1',
-    name: 'One Week',
-    description: 'Settlement in one week',
-    daysCount: 7,
-    marginAdjustment: 0.25,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-  {
-    id: '5',
-    code: 'W2',
-    name: 'Two Weeks',
-    description: 'Settlement in two weeks',
-    daysCount: 14,
-    marginAdjustment: 0.35,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-  {
-    id: '6',
-    code: 'M1',
-    name: 'One Month',
-    description: 'Settlement in one month',
-    daysCount: 30,
-    marginAdjustment: 0.5,
-    adjustmentType: 'percentage',
-    isActive: true,
-  },
-];
+import { settlementTermApi } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 export function SettlementTermsTable() {
-  const [settlementTerms, setSettlementTerms] =
-    useState<SettlementTerm[]>(mockSettlementTerms);
+  const [settlementTerms, setSettlementTerms] = useState<SettlementTerm[]>([]);
   const [selectedTerm, setSelectedTerm] = useState<SettlementTerm | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  const loadSettlementTerms = async () => {
+    try {
+      setLoading(true);
+      const data = await settlementTermApi.getAll();
+      setSettlementTerms(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Failed to load settlement terms',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSettlementTerms();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const formatDays = (days: number) => {
     if (days === 0) return 'Same Day';
@@ -125,12 +90,19 @@ export function SettlementTermsTable() {
   const getTermColorVariant = (code: string) => {
     const dayTerms = ['D0', 'D1', 'D2', 'D3'];
     const weekTerms = ['W1', 'W2'];
-    const monthTerms = ['M1', 'M2', 'M3'];
 
     if (dayTerms.includes(code)) return 'default';
     if (weekTerms.includes(code)) return 'secondary';
     return 'outline';
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

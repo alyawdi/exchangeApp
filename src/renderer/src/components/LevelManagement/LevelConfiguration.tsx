@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -33,56 +33,11 @@ import {
   TrendingUp,
   DollarSign,
   Percent,
+  Loader2,
 } from 'lucide-react';
 import { MarginRange, CustomerLevel } from '@/types/trading';
-
-const mockMarginRanges: MarginRange[] = [
-  {
-    id: '1',
-    level: 'Bronze',
-    minAmount: 0,
-    maxAmount: 10000,
-    marginPercentage: 0.5,
-    createdAt: new Date('2024-01-01'),
-    isActive: true,
-  },
-  {
-    id: '2',
-    level: 'Silver',
-    minAmount: 0,
-    maxAmount: 50000,
-    marginPercentage: 0.4,
-    createdAt: new Date('2024-01-01'),
-    isActive: true,
-  },
-  {
-    id: '3',
-    level: 'Gold',
-    minAmount: 0,
-    maxAmount: 100000,
-    marginPercentage: 0.3,
-    createdAt: new Date('2024-01-01'),
-    isActive: true,
-  },
-  {
-    id: '4',
-    level: 'Platinum',
-    minAmount: 0,
-    maxAmount: 500000,
-    marginPercentage: 0.2,
-    createdAt: new Date('2024-01-01'),
-    isActive: true,
-  },
-  {
-    id: '5',
-    level: 'Diamond',
-    minAmount: 0,
-    maxAmount: 1000000,
-    marginPercentage: 0.15,
-    createdAt: new Date('2024-01-01'),
-    isActive: true,
-  },
-];
+import { marginRangeApi } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 const levelColors: Record<CustomerLevel, string> = {
   Bronze: 'bg-amber-100 text-amber-800',
@@ -93,10 +48,35 @@ const levelColors: Record<CustomerLevel, string> = {
 };
 
 export function LevelConfiguration() {
-  const [marginRanges, setMarginRanges] =
-    useState<MarginRange[]>(mockMarginRanges);
+  const [marginRanges, setMarginRanges] = useState<MarginRange[]>([]);
   const [selectedRange, setSelectedRange] = useState<MarginRange | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  const loadMarginRanges = async () => {
+    try {
+      setLoading(true);
+      const data = await marginRangeApi.getAll();
+      setMarginRanges(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Failed to load margin ranges',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMarginRanges();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -109,6 +89,14 @@ export function LevelConfiguration() {
   const formatPercentage = (percentage: number) => {
     return `${percentage.toFixed(2)}%`;
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

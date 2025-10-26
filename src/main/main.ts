@@ -14,6 +14,8 @@ import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
 import MenuBuilder from './menu';
 import { resolveHtmlPath } from './util';
+import { initDatabase, closeDatabase } from './database';
+import { setupIpcHandlers } from './ipcHandlers';
 
 class AppUpdater {
   constructor() {
@@ -117,6 +119,9 @@ const createWindow = async () => {
  */
 
 app.on('window-all-closed', () => {
+  // Close database connection
+  closeDatabase();
+  
   // Respect the OSX convention of having the application in memory even
   // after all windows have been closed
   if (process.platform !== 'darwin') {
@@ -127,6 +132,12 @@ app.on('window-all-closed', () => {
 app
   .whenReady()
   .then(() => {
+    // Initialize database
+    initDatabase();
+    
+    // Setup IPC handlers
+    setupIpcHandlers();
+    
     createWindow();
     app.on('activate', () => {
       // On macOS it's common to re-create a window in the app when the

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, MouseEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -26,40 +26,11 @@ import {
   Mail,
   Phone,
   TrendingUp,
+  Loader2,
 } from 'lucide-react';
 import { Customer, CustomerLevel } from '@/types/trading';
-
-const mockCustomers: Customer[] = [
-  {
-    id: '1',
-    name: 'ACME Corporation',
-    email: 'treasury@acme.com',
-    phone: '+1-555-0123',
-    level: 'Gold',
-    createdAt: new Date('2024-01-15'),
-    updatedAt: new Date('2024-01-15'),
-    isActive: true,
-  },
-  {
-    id: '2',
-    name: 'Tech Solutions Ltd',
-    email: 'finance@techsolutions.com',
-    phone: '+44-20-1234-5678',
-    level: 'Platinum',
-    createdAt: new Date('2024-02-10'),
-    updatedAt: new Date('2024-02-10'),
-    isActive: true,
-  },
-  {
-    id: '3',
-    name: 'Global Imports Inc',
-    email: 'payments@globalimports.com',
-    level: 'Silver',
-    createdAt: new Date('2024-03-05'),
-    updatedAt: new Date('2024-03-05'),
-    isActive: true,
-  },
-];
+import { customerApi } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 const levelColors: Record<CustomerLevel, string> = {
   Bronze: 'bg-amber-100 text-amber-800',
@@ -70,17 +41,74 @@ const levelColors: Record<CustomerLevel, string> = {
 };
 
 export function CustomerTable() {
-  const [customers] = useState<Customer[]>(mockCustomers);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
     null,
   );
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  const loadCustomers = async () => {
+    try {
+      setLoading(true);
+      const data = await customerApi.getAll();
+      setCustomers(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error ? error.message : 'Failed to load customers',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCustomers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleDeleteCustomer = async (
+    customerId: string,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => {
+    event.stopPropagation();
+    // eslint-disable-next-line no-restricted-globals, no-alert
+    if (!confirm('Are you sure you want to delete this customer?')) return;
+
+    try {
+      await customerApi.delete(customerId);
+      toast({
+        title: 'Success',
+        description: 'Customer deleted successfully',
+      });
+      await loadCustomers();
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error ? error.message : 'Failed to delete customer',
+        variant: 'destructive',
+      });
+    }
+  };
 
   const filteredCustomers = customers.filter(
     (customer) =>
       customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       customer.email.toLowerCase().includes(searchTerm.toLowerCase()),
   );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -196,7 +224,11 @@ export function CustomerTable() {
                       <Button variant="ghost" size="sm">
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="sm">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => handleDeleteCustomer(customer.id, e)}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>

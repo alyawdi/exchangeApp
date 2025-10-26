@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -27,49 +27,64 @@ import {
   TrendingUp,
   TrendingDown,
   Clock,
+  Loader2,
 } from 'lucide-react';
 import { CurrencyPair } from '@/types/trading';
-
-const mockCurrencyPairs: CurrencyPair[] = [
-  {
-    id: '1',
-    baseCurrency: 'EUR',
-    quoteCurrency: 'USD',
-    buyRate: 1.0865,
-    sellRate: 1.0835,
-    spread: 0.003,
-    lastUpdated: new Date(),
-    provider: 'Reuters',
-    isActive: true,
-  },
-  {
-    id: '2',
-    baseCurrency: 'GBP',
-    quoteCurrency: 'USD',
-    buyRate: 1.2654,
-    sellRate: 1.2619,
-    spread: 0.0035,
-    lastUpdated: new Date(Date.now() - 5 * 60 * 1000), // 5 minutes ago
-    provider: 'Bloomberg',
-    isActive: true,
-  },
-  {
-    id: '3',
-    baseCurrency: 'USD',
-    quoteCurrency: 'JPY',
-    buyRate: 149.85,
-    sellRate: 149.45,
-    spread: 0.4,
-    lastUpdated: new Date(Date.now() - 2 * 60 * 1000), // 2 minutes ago
-    provider: 'XE',
-    isActive: true,
-  },
-];
+import { currencyPairApi } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 export function CurrencyPairTable() {
-  const [pairs, setPairs] = useState<CurrencyPair[]>(mockCurrencyPairs);
+  const [pairs, setPairs] = useState<CurrencyPair[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPair, setSelectedPair] = useState<CurrencyPair | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const { toast } = useToast();
+
+  const loadPairs = async () => {
+    try {
+      setLoading(true);
+      const data = await currencyPairApi.getAll();
+      setPairs(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error
+            ? error.message
+            : 'Failed to load currency pairs',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPairs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const refreshRates = async () => {
+    try {
+      setRefreshing(true);
+      const updatedPairs = await currencyPairApi.refreshRates();
+      setPairs(updatedPairs);
+      toast({
+        title: 'Success',
+        description: 'Exchange rates refreshed successfully',
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error ? error.message : 'Failed to refresh rates',
+        variant: 'destructive',
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const filteredPairs = pairs.filter(
     (pair) =>
@@ -78,18 +93,6 @@ export function CurrencyPairTable() {
         .includes(searchTerm.toLowerCase()) ||
       pair.provider.toLowerCase().includes(searchTerm.toLowerCase()),
   );
-
-  const refreshRates = () => {
-    // Simulate rate refresh
-    setPairs(
-      pairs.map((pair) => ({
-        ...pair,
-        buyRate: pair.buyRate + (Math.random() - 0.5) * 0.01,
-        sellRate: pair.sellRate + (Math.random() - 0.5) * 0.01,
-        lastUpdated: new Date(),
-      })),
-    );
-  };
 
   const formatRate = (rate: number, decimals = 4) => {
     return rate.toFixed(decimals);
@@ -105,6 +108,14 @@ export function CurrencyPairTable() {
     return `${hours} hours ago`;
   };
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -116,9 +127,15 @@ export function CurrencyPairTable() {
           </p>
         </div>
         <div className="flex items-center space-x-2">
-          <Button variant="outline" onClick={refreshRates}>
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Refresh Rates
+          <Button
+            variant="outline"
+            onClick={refreshRates}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`}
+            />
+            {refreshing ? 'Refreshing...' : 'Refresh Rates'}
           </Button>
           <Dialog>
             <DialogTrigger asChild>
